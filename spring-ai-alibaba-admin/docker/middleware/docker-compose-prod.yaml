@@ -1,29 +1,10 @@
 version: '3.8'
 services:
-  mysql:
-    container_name: mysql
-    restart: always
-    image: sca-registry.cn-hangzhou.cr.aliyuncs.com/dubbo/mysql:8.0.35
-    user: "${UID}:${GID}"
-    env_file:
-      - ./mysql.env
-    environment:
-      - TZ=Asia/Shanghai
-    volumes:
-      - ${MIDDLEWARE_HOME:-.}/mysql/data:/var/lib/mysql
-      - ${MIDDLEWARE_HOME:-.}/mysql/log:/var/log
-      - ${MIDDLEWARE_HOME:-.}/conf/mysql:/etc/mysql/conf.d
-      - ${MIDDLEWARE_HOME:-.}/init/mysql:/docker-entrypoint-initdb.d/
-    ports:
-      - "3306:3306"
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
-      interval: 5s
-      timeout: 10s
-      retries: 10
+  # ==================== 可观测性组件 ====================
+  # Elasticsearch: 可观测性数据存储（日志、链路追踪、指标）
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:9.1.2
-    container_name: elasticsearch
+    container_name: ai-elasticsearch
     restart: always
     environment:
       - discovery.type=single-node
@@ -44,8 +25,8 @@ services:
         soft: 65536
         hard: 65536
     ports:
-      - "9200:9200"
-      - "9300:9300"
+      - "21000:9200"  # HTTP API
+      - "21001:9300"  # 节点间通信
     volumes:
       - elasticsearch_data:/usr/share/elasticsearch/data
     healthcheck:
@@ -56,22 +37,24 @@ services:
       start_period: 60s
     networks:
       - o11y-network
+  # Kibana: Elasticsearch 数据可视化平台
   kibana:
     image: docker.elastic.co/kibana/kibana:9.1.2
-    container_name: kibana
+    container_name: ai-kibana
     restart: always
     environment:
       - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
       - xpack.security.enabled=false
     ports:
-      - "5601:5601"
+      - "21002:5601"  # Web UI
     depends_on:
       elasticsearch:
         condition: service_healthy
     networks:
       - o11y-network
+  # Elasticsearch 初始化任务: 创建 ES 索引（一次性任务，完成后退出）
   elasticsearch-init:
-    image: curlimages/curl:latest
+    image: docker.m.daocloud.io/curlimages/curl:latest
     container_name: elasticsearch-init
     restart: "no"
     depends_on:
@@ -83,9 +66,10 @@ services:
     command: ["sh", "init-indices.sh"]
     networks:
       - o11y-network
+  # LoongCollector: 日志与指标采集代理（OpenTelemetry 协议）
   loongcollector:
     image: sls-opensource-registry.cn-shanghai.cr.aliyuncs.com/loongcollector-community-edition/loongcollector:3.1.4
-    container_name: loongcollector
+    container_name: ai-loongcollector
     restart: always
     depends_on:
       elasticsearch-init:
@@ -93,17 +77,19 @@ services:
     volumes:
       - ${MIDDLEWARE_HOME:-.}/conf/loongcollector:/usr/local/loongcollector/conf/continuous_pipeline_config/local
     ports:
-      - "4318:4318"
+      - "21003:4318"  # OpenTelemetry HTTP
     networks:
       - o11y-network
+  # ==================== 微服务基础设施 ====================
+  # Nacos: 配置中心与服务注册发现
   nacos:
-    container_name: nacos
+    container_name: ai-nacos
     restart: always
-    image: nacos/nacos-server:latest
+    image: docker.m.daocloud.io/nacos/nacos-server:v3.2.2
     ports:
-      - "7080:8080"
-      - "7848:8848"
-      - "8848:9848"
+      - "21004:8080"  # Console
+      - "21005:8848"  # 主服务端口
+      - "21006:9848"  # gRPC
     environment:
       - MODE=standalone
       - NACOS_AUTH_TOKEN=dG9rZW5hbHNka2ZqbGFza2RqZmxhc2tkamZsYXNrZGpmb3dpZWpmbztzZGxm
@@ -112,116 +98,58 @@ services:
     volumes:
       - ${MIDDLEWARE_HOME:-.}/nacos/logs:/home/nacos/logs
       - ${MIDDLEWARE_HOME:-.}/nacos/data:/home/nacos/data
-  redis:
+  # RocketMQ: 消息队列（NameServer + Broker + Proxy + Topic初始化 单容器部署）
+  rocketmq:
+    image: docker.m.daocloud.io/apache/rocketmq:5.3.2
+    container_name: ai-rocketmq
     restart: always
-    image: redis:7.2.5
-    container_name: redis
-    ports:
-      - "6379:6379"
-    volumes:
-      - ${MIDDLEWARE_HOME:-.}/redis/data:/data
-    command: redis-server
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-  rmq_namesrv:
-    image: apache/rocketmq:5.3.2
-    container_name: rmq_namesrv
-    user: "${UID}:${GID}"
-    restart: always
-    env_file:
-      - ./.env
+    user: root  # 以root用户运行，避免权限问题
     environment:
-      - NAMESRV_ADDR=rmq_namesrv:9876
+      - NAMESRV_ADDR=localhost:9876
       - HEAP_OPTS=-Xms128M -Xmx256M -Xmn128M
-    ports:
-      - "9876:9876"
-    networks:
-      - rocketmq
-    command: sh mqnamesrv
-    healthcheck:
-      test: ["CMD", "sh", "-c", "ps aux | grep mqnamesrv | grep -v grep || exit 1"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-  rmq_broker:
-    image: apache/rocketmq:5.3.2
-    container_name: rmq_broker
-    restart: always
-    user: "${UID}:${GID}"
-    env_file:
-      - ./.env
-    environment:
-      - NAMESRV_ADDR=rmq_namesrv:9876
-      - HEAP_OPTS=-Xms256M -Xmx512M -Xmn256M -XX:MaxDirectMemorySize=128M
+      - BROKER_IP1=172.25.73.251
     volumes:
-      - ${MIDDLEWARE_HOME:-.}/rocketmq/store:/home/rocketmq/store
+      - ${MIDDLEWARE_HOME:-.}/conf/rocketmq:/home/rocketmq/rocketmq-5.3.2/conf
+      - rocketmq_data:/home/rocketmq/store
     ports:
-      - "10909:10909"
-      - "10911:10911"
-      - "10912:10912"
-    depends_on:
-      - rmq_namesrv
-    networks:
-      - rocketmq
-    command: sh mqbroker
+      - "21007:9876"    # NameServer（默认端口，不可配置）
+      - "21008:10909"   # VIP 通道（默认端口，不可配置）
+      - "21009:21009"   # Broker Remoting（listenPort=21009）
+      - "21010:10912"   # Broker HA（默认端口，自动计算）
+      - "21011:21011"   # Proxy Client Remoting（rmq-proxy.json remotingListenPort=21011）
+      - "21012:18081"   # Proxy Internal Remoting（默认端口，不可配置）
+      - "21013:21013"   # Proxy gRPC（rmq-proxy.json grpcServerPort=21013）
+    entrypoint: ["sh", "-c", "sh /home/rocketmq/rocketmq-5.3.2/conf/startup.sh"]
     healthcheck:
-      test: ["CMD", "sh", "-c", "ps aux | grep mqbroker | grep -v grep || exit 1"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-  rmq_proxy:
-    image: apache/rocketmq:5.3.2
-    container_name: rmq_proxy
+      test: ["CMD", "sh", "-c", "sh mqadmin clusterList -n localhost:9876 2>/dev/null | grep -q DefaultCluster && sh mqadmin topicList -n localhost:9876 2>/dev/null | grep -q topic_saa_studio_document_index || exit 1"]
+      interval: 20s
+      timeout: 15s
+      retries: 10
+      start_period: 90s
+    networks:
+      - o11y-network
+  # RocketMQ Dashboard: RocketMQ 可视化管理控制台
+  rocketmq-dashboard:
+    image: docker.m.daocloud.io/apacherocketmq/rocketmq-dashboard:2.1.0
+    container_name: ai-rocketmq-dashboard
     restart: always
-    user: "${UID}:${GID}"
-    volumes:
-      - ${MIDDLEWARE_HOME:-.}/conf/rocketmq:/home/rocketmq/conf
-    env_file:
-      - ./.env
     environment:
-      - NAMESRV_ADDR=rmq_namesrv:9876
-      - HEAP_OPTS=-Xms128M -Xmx256M -Xmn128M
-    networks:
-      - rocketmq
-    depends_on:
-      - rmq_broker
-      - rmq_namesrv
+      - JAVA_OPTS=-Xms64m -Xmx128m
+      - ROCKETMQ_CONFIG_NAMESRVADDR=rocketmq:9876
+      - ROCKETMQ_CONFIG_ACCESSKEY=asdc
+      - ROCKETMQ_CONFIG_SECRETKEY=zhyl-fwq-333
+      - ROCKETMQ_CONFIG_VIPCHANNEL_ENABLED=true
     ports:
-      - "18080:18080"
-      - "18081:18081"
-    command: sh mqproxy -pc /home/rocketmq/conf/rmq-proxy.json
-  init-topic:
-    image: apache/rocketmq:5.3.2
-    container_name: rmq-init-topic
-    restart: "no"
+      - "21014:8082"  # Dashboard Web UI
     depends_on:
-      rmq_namesrv:
-        condition: service_healthy
-      rmq_broker:
-        condition: service_healthy
-    networks:
       - rocketmq
-    entrypoint: >
-      sh -c "
-
-
-        echo 'Waiting for RocketMQ to be ready...' &&
-        sleep 60 &&
-        until sh mqadmin clusterList -n rmq_namesrv:9876; do
-          echo 'Waiting for RocketMQ to be fully ready...' &&
-          sleep 10
-        done &&
-        echo 'Creating topic...' &&
-        sh mqadmin updateTopic -n rmq_namesrv:9876 -t topic_saa_studio_document_index -c DefaultCluster -a +message.type=NORMAL &&
-        sh mqadmin updateSubGroup -n rmq_namesrv:9876 -g group_saa_studio_document_index -c DefaultCluster &&
-        echo 'Verifying topic creation...' &&
-        sh mqadmin topicList -n rmq_namesrv:9876 &&
-        echo 'Topic creation completed'"
+    networks:
+      - o11y-network
 volumes:
   elasticsearch_data:
     driver: local
+  rocketmq_data:
+    driver: local
 networks:
-  rocketmq:
-    driver: bridge
   o11y-network:
     driver: bridge

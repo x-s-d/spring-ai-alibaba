@@ -93,10 +93,11 @@ spring:
   data:
     redis:
       # 支持通过环境变量覆盖，默认值在各个 profile 中定义
-      # SPRING_REDIS_HOST, SPRING_REDIS_PORT, SPRING_REDIS_DATABASE
+      # SPRING_REDIS_HOST, SPRING_REDIS_PORT, SPRING_REDIS_DATABASE, SPRING_REDIS_PASSWORD
       host: ${SPRING_REDIS_HOST}
       port: ${SPRING_REDIS_PORT}
       database: ${SPRING_REDIS_DATABASE:0}
+      password: ${SPRING_REDIS_PASSWORD:}
   freemarker:
     cache: false
     charset: UTF-8

@@ -10,7 +10,19 @@ if [ "$MODE" != "dev" ] && [ "$MODE" != "prod" ]; then
     exit 1
 fi
 
+# Detect docker compose command (support both old and new versions)
+if docker compose version > /dev/null 2>&1; then
+    DOCKER_COMPOSE="docker compose"
+elif command -v docker-compose > /dev/null 2>&1; then
+    DOCKER_COMPOSE="docker-compose"
+else
+    echo "Error: Neither 'docker compose' nor 'docker-compose' is available."
+    echo "Please install Docker Compose."
+    exit 1
+fi
+
 echo "Starting middleware services in $MODE mode..."
+echo "Using: $DOCKER_COMPOSE"
 
 # Check if .env file already exists
 if [ -f .env ]; then
@@ -43,7 +55,7 @@ fi
 
 # Start containers with docker compose
 echo "Starting containers with docker-compose-${MODE}.yaml..."
-docker compose -f docker-compose-${MODE}.yaml up -d --build
+$DOCKER_COMPOSE -f docker-compose-${MODE}.yaml up -d --build
 
 echo ""
 echo "Middleware services started successfully in $MODE mode!"

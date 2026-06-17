@@ -18,13 +18,17 @@ package com.alibaba.cloud.ai.studio.core.base.mq;
 
 import com.alibaba.cloud.ai.studio.core.config.MqConfigProperties;
 import lombok.Data;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.rocketmq.client.apis.ClientConfiguration;
 import org.apache.rocketmq.client.apis.ClientConfigurationBuilder;
 import org.apache.rocketmq.client.apis.ClientException;
 import org.apache.rocketmq.client.apis.ClientServiceProvider;
 import org.apache.rocketmq.client.apis.producer.Producer;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
+import java.time.Duration;
 
 /**
  * Configuration class for RocketMQ client setup. Provides beans for client configuration
@@ -32,8 +36,10 @@ import org.springframework.context.annotation.Configuration;
  *
  * @since 1.0.0.3
  */
+@Slf4j
 @Data
 @Configuration
+@ConditionalOnProperty(prefix = "rocketmq", name = "endpoints")
 public class MqConfig {
 
 	/**
@@ -43,8 +49,11 @@ public class MqConfig {
 	 */
 	@Bean
 	public ClientConfiguration clientConfiguration(MqConfigProperties mqConfigProperties) {
+		log.info("[RocketMQ] Configuring client with endpoints: [{}]", mqConfigProperties.getEndpoints());
 		ClientConfigurationBuilder builder = ClientConfiguration.newBuilder()
-			.setEndpoints(mqConfigProperties.getEndpoints());
+			.setEndpoints(mqConfigProperties.getEndpoints())
+			.enableSsl(false)
+			.setRequestTimeout(Duration.ofSeconds(10));
 		return builder.build();
 	}
 
@@ -58,12 +67,26 @@ public class MqConfig {
 	@Bean
 	public Producer documentIndexProducer(ClientConfiguration clientConfiguration,
 			MqConfigProperties mqConfigProperties) throws ClientException {
+		log.info("[RocketMQ] Building producer for topic: [{}]", mqConfigProperties.getDocumentIndexTopic());
+		log.info("[RocketMQ] SSL enabled: false, request timeout: 10s");
 		ClientServiceProvider provider = ClientServiceProvider.loadService();
-		return provider.newProducerBuilder()
-			.setTopics(mqConfigProperties.getDocumentIndexTopic())
-			.setMaxAttempts(mqConfigProperties.getMaxAttempts())
-			.setClientConfiguration(clientConfiguration)
-			.build();
+		try {
+			Producer producer = provider.newProducerBuilder()
+				.setTopics(mqConfigProperties.getDocumentIndexTopic())
+				.setMaxAttempts(mqConfigProperties.getMaxAttempts())
+				.setClientConfiguration(clientConfiguration)
+				.build();
+			log.info("[RocketMQ] Producer created successfully");
+			return producer;
+		}
+		catch (IllegalStateException e) {
+			Throwable cause = e;
+			while (cause != null) {
+				log.error("[RocketMQ] Producer build failure cause: {} - {}", cause.getClass().getName(), cause.getMessage());
+				cause = cause.getCause();
+			}
+			throw e;
+		}
 	}
 
 }

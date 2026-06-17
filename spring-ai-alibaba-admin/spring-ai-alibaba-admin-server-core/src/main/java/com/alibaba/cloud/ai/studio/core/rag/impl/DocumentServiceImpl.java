@@ -60,6 +60,7 @@ import org.jetbrains.annotations.NotNull;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.ai.vectorstore.filter.FilterExpressionBuilder;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -103,7 +104,7 @@ public class DocumentServiceImpl extends ServiceImpl<DocumentMapper, DocumentEnt
 	public DocumentServiceImpl(MqProducerManager mqProducerManager, MqConfigProperties mqConfigProperties,
 			KnowledgeBaseService knowledgeBaseService, VectorStoreFactory vectorStoreFactory,
 			IndexPipeline knowledgeBaseIndexPipeline,
-			@Qualifier("documentIndexProducer") Producer documentIndexProducer) {
+			@Autowired(required = false) @Qualifier("documentIndexProducer") Producer documentIndexProducer) {
 		this.mqProducerManager = mqProducerManager;
 		this.mqConfigProperties = mqConfigProperties;
 		this.knowledgeBaseService = knowledgeBaseService;
@@ -174,9 +175,13 @@ public class DocumentServiceImpl extends ServiceImpl<DocumentMapper, DocumentEnt
 				.build());
 		}
 
-		mqProducerManager.sendAsync(documentIndexProducer, messages,
-				sendResult -> LogUtils.info("send document mq message, messageId: {}", sendResult.getMessageId()),
-				e -> LogUtils.error("Failed to send document mq message", e));
+		if (documentIndexProducer != null) {
+			mqProducerManager.sendAsync(documentIndexProducer, messages,
+					sendResult -> LogUtils.info("send document mq message, messageId: {}", sendResult.getMessageId()),
+					e -> LogUtils.error("Failed to send document mq message", e));
+		} else {
+			LogUtils.warn("RocketMQ producer not available, skipping document index message");
+		}
 
 		return docIds;
 	}
@@ -503,9 +508,13 @@ public class DocumentServiceImpl extends ServiceImpl<DocumentMapper, DocumentEnt
 			.body(JsonUtils.toJson(document))
 			.build());
 
-		mqProducerManager.sendAsync(documentIndexProducer, messages,
-				sendResult -> LogUtils.info("send document mq message, messageId: {}", sendResult.getMessageId()),
-				e -> LogUtils.error("Failed to send document mq message", e));
+		if (documentIndexProducer != null) {
+			mqProducerManager.sendAsync(documentIndexProducer, messages,
+					sendResult -> LogUtils.info("send document mq message, messageId: {}", sendResult.getMessageId()),
+					e -> LogUtils.error("Failed to send document mq message", e));
+		} else {
+			LogUtils.warn("RocketMQ producer not available, skipping document index message");
+		}
 	}
 
 	/**

@@ -10,11 +10,22 @@ if [ "$MODE" != "dev" ] && [ "$MODE" != "prod" ]; then
     exit 1
 fi
 
+# Detect docker compose command (support both old and new versions)
+if docker compose version > /dev/null 2>&1; then
+    DOCKER_COMPOSE="docker compose"
+elif command -v docker-compose > /dev/null 2>&1; then
+    DOCKER_COMPOSE="docker-compose"
+else
+    echo "Error: Neither 'docker compose' nor 'docker-compose' is available."
+    echo "Please install Docker Compose."
+    exit 1
+fi
+
 # Stop containers with docker compose
 echo "Stopping $MODE mode containers with docker compose..."
-docker compose -f docker-compose-${MODE}.yaml down
+$DOCKER_COMPOSE -f docker-compose-${MODE}.yaml down
 
 echo ""
 echo "Middleware services stopped successfully!"
 echo ""
-echo "To remove all data, run: docker compose -f docker-compose-${MODE}.yaml down -v"
+echo "To remove all data, run: $DOCKER_COMPOSE -f docker-compose-${MODE}.yaml down -v"

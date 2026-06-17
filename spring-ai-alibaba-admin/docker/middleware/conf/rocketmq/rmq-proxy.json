@@ -1,5 +1,6 @@
 {
   "rocketMQClusterName": "DefaultCluster",
-  "remotingListenPort": 18080,
-  "grpcServerPort": 18081
+  "proxyName": "172.25.73.251",
+  "grpcServerPort": 21013,
+  "remotingListenPort": 21011
 }

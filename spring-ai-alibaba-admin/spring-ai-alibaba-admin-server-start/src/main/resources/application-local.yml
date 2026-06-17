@@ -23,7 +23,11 @@ spring:
 nacos:
   server-addr: localhost:8848
 rocketmq:
-  endpoints: localhost:18080
+  endpoints: 172.25.73.251:21013
+logging:
+  level:
+    org.apache.rocketmq: DEBUG
+    io.grpc: DEBUG
 management:
   otlp:
     tracing:

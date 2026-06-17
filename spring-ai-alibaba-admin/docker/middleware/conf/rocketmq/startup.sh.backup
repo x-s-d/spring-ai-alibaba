@@ -1,0 +1,69 @@
+#!/bin/sh
+set -e
+
+# Fix permissions for volume-mounted directories
+chown -R rocketmq:rocketmq /home/rocketmq/store 2>/dev/null || true
+mkdir -p /home/rocketmq/store /home/rocketmq/store/config /home/rocketmq/store/commitlog
+chown -R rocketmq:rocketmq /home/rocketmq/store 2>/dev/null || true
+
+echo "Starting RocketMQ NameServer..."
+sh mqnamesrv > /tmp/namesrv.log 2>&1 &
+
+echo "Waiting for NameServer to be ready..."
+until sh mqadmin clusterList -n localhost:9876 > /dev/null 2>&1; do
+  echo "Waiting for NameServer..."
+  sleep 5
+done
+
+echo "Starting RocketMQ Broker (direct Java invocation)..."
+# Copy broker.conf to classpath location so it can be found as default
+cp /home/rocketmq/conf/broker.conf $ROCKETMQ_HOME/conf/broker.conf 2>/dev/null || true
+
+# Start broker with direct Java invocation to properly pass -c config path
+# The mqbroker script's --enable-proxy path calls ProxyStartup.createBrokerController() (no args),
+# which does NOT forward the -c config file, causing broker.conf to never load.
+java -server ${HEAP_OPTS:-"-Xms128M -Xmx256M -Xmn128M"} \
+  -cp "$ROCKETMQ_HOME/conf:$ROCKETMQ_HOME/lib/*" \
+  org.apache.rocketmq.proxy.ProxyStartup \
+  -c /home/rocketmq/conf/broker.conf \
+  -n localhost:9876 \
+  > /tmp/broker.log 2>&1 &
+BROKER_PID=$!
+
+sleep 10
+
+# Check if broker process is still alive
+if ! kill -0 $BROKER_PID 2>/dev/null; then
+  echo "ERROR: Broker process died immediately. Full log:"
+  cat /tmp/broker.log
+  exit 1
+fi
+
+echo "Waiting for Broker to register with cluster..."
+MAX_RETRIES=30
+RETRY_COUNT=0
+while ! sh mqadmin clusterList -n localhost:9876 2>/dev/null | grep -q "DefaultCluster"; do
+  if ! kill -0 $BROKER_PID 2>/dev/null; then
+    echo "ERROR: Broker process died. Full log:"
+    cat /tmp/broker.log
+    exit 1
+  fi
+  RETRY_COUNT=$((RETRY_COUNT + 1))
+  if [ $RETRY_COUNT -ge $MAX_RETRIES ]; then
+    echo "ERROR: Broker failed to register after ${MAX_RETRIES} retries."
+    echo "=== Broker log (last 80 lines) ==="
+    tail -80 /tmp/broker.log
+    exit 1
+  fi
+  echo "Waiting for broker registration... ($RETRY_COUNT/$MAX_RETRIES)"
+  sleep 5
+done
+
+echo "Broker registered successfully. Initializing topics..."
+sh mqadmin updateTopic -n localhost:9876 -b localhost:10911 -t topic_saa_studio_document_index -c DefaultCluster -a +message.type=NORMAL
+sh mqadmin updateSubGroup -n localhost:9876 -b localhost:10911 -g group_saa_studio_document_index -c DefaultCluster
+
+echo "RocketMQ initialization completed."
+
+# Keep container running
+tail -f /dev/null

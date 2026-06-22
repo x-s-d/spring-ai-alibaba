@@ -82,6 +82,7 @@ export interface ICreateModelParams {
 export interface IUpdateModelParams {
   name: string;
   icon?: string;
+  type?: string;
   tags?: string[];
   enable?: boolean;
 }
@@ -141,6 +142,22 @@ export interface IModelSelectorItem {
   /** Model list under this provider */
   models: IModelConfigInfo[];
 }
+
+// Model types mapping
+export const MODEL_TYPES = {
+  llm: $i18n.get({
+    id: 'main.types.modelService.llm',
+    dm: 'LLM',
+  }),
+  text_embedding: $i18n.get({
+    id: 'main.types.modelService.text_embedding',
+    dm: '文本嵌入',
+  }),
+  rerank: $i18n.get({
+    id: 'main.types.modelService.rerank',
+    dm: '重排序',
+  }),
+};
 
 // Model tags mapping
 export const MODEL_TAGS = {

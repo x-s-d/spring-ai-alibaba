@@ -60,6 +60,7 @@
         <logback.version>1.5.8</logback.version>
         <commons-lang3.version>3.11</commons-lang3.version>
         <commons-collections.version>3.2.2</commons-collections.version>
+        <commons-io.version>2.18.0</commons-io.version>
 
         <!-- 搜索引擎 -->
         <elasticsearch.version>8.13.4</elasticsearch.version>
@@ -412,6 +413,11 @@
                 <groupId>com.mysql</groupId>
                 <artifactId>mysql-connector-j</artifactId>
                 <version>${mysql.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>commons-io</groupId>
+                <artifactId>commons-io</artifactId>
+                <version>${commons-io.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

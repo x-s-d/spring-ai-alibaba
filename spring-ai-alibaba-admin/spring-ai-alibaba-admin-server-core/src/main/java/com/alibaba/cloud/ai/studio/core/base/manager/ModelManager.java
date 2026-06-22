@@ -133,6 +133,9 @@ public class ModelManager {
 		if (modelConfigInfo.getEnable() != null) {
 			existingModel.setEnable(modelConfigInfo.getEnable());
 		}
+		if (StringUtils.isNotBlank(modelConfigInfo.getType())) {
+			existingModel.setType(modelConfigInfo.getType());
+		}
 
 		int update = modelMapper.updateById(existingModel);
 		return update > 0;

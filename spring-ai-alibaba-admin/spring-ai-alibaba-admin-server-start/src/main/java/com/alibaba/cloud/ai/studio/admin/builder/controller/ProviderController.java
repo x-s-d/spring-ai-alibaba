@@ -394,6 +394,9 @@ public class ProviderController {
 		modelConfigInfo.setTags(tags);
 		modelConfigInfo.setIcon(request.getIcon());
 		modelConfigInfo.setEnable(request.getEnable());
+		if (StringUtils.isNotBlank(request.getType())) {
+			modelConfigInfo.setType(request.getType());
+		}
 		return Result.success(modelManager.updateModel(modelConfigInfo));
 	}
 

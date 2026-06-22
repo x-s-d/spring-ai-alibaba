@@ -48,23 +48,28 @@ public class FileSearchOptions implements Serializable {
 
 	/** Whether to enable citation in search results */
 	@JsonProperty("enable_citation")
-	private Boolean enableCitation;
+	@Builder.Default
+	private Boolean enableCitation = false;
 
 	/** Number of top results to return, default to 3 */
 	@JsonProperty("top_k")
-	private Integer topK;
+	@Builder.Default
+	private Integer topK = 3;
 
 	/** Maximum length of retrieved content */
 	@JsonProperty("retrieve_max_length")
-	private Integer retrieveMaxLength;
+	@Builder.Default
+	private Integer retrieveMaxLength = 10000;
 
 	/** Minimum similarity threshold for search results, default to 0.2 */
 	@JsonProperty("similarity_threshold")
-	private Float similarityThreshold;
+	@Builder.Default
+	private Float similarityThreshold = 0.2f;
 
 	/** Weight for hybrid search algorithm, default to 0.7 */
 	@JsonProperty("hybrid_weight")
-	private Float hybridWeight;
+	@Builder.Default
+	private Float hybridWeight = 0.7f;
 
 	/** Type of search to perform (e.g., "hybrid") */
 	@JsonProperty("search_type")
